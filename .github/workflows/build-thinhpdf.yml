@@ -1,0 +1,32 @@
+name: Build Thinhpdf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Lay ma nguon va ap dung thay doi
+        run: |
+          git clone https://github.com/SteveTheKiller/KillerPDF src
+          cd src
+          git checkout 02b5011f8d9f2153ef5e59cb564e397dcc8e36ca
+          git apply --whitespace=nowarn ../thinhpdf.patch
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: src/global.json
+      - name: Build
+        run: dotnet publish src/KillerPDF.csproj -c Release -r win-x64 --self-contained true -p:Product=Thinhpdf -o app
+      - name: Kem Ghostscript vao app
+        shell: pwsh
+        run: |
+          choco install ghostscript -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Khong cai duoc Ghostscript" }
+          $gs = Get-ChildItem "$env:ProgramFiles\gs" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          New-Item -ItemType Directory -Force app/gs | Out-Null
+          Copy-Item "$($gs.FullName)\*" app/gs -Recurse -Force
+          if (!(Test-Path app/gs/bin/gswin64c.exe)) { throw "Thieu gswin64c.exe" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thinhpdf-windows
+          path: app
